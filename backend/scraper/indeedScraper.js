@@ -183,6 +183,9 @@ class IndeedScraper {
         try {
           await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
           loaded = true;
+          
+          this.log('Letting page settle for 6 seconds (Cloudflare buffer)...');
+          await sleep(6000);
         } catch (e) {
           retries++;
           this.log(`Navigation failed (attempt ${retries}): ${e.message}`, 'warn');
@@ -199,7 +202,8 @@ class IndeedScraper {
       if (await this.checkCaptcha()) {
         if (this.options.captchaHandling) {
           await this.handleCaptcha();
-          continue; // retry same page
+          this.log('CAPTCHA resolved, proceeding with current page...', 'info');
+          // Let it fall through instead of continue
         } else {
           this.log('CAPTCHA hit but handling disabled. Stopping keyword.', 'warn');
           break;
@@ -216,8 +220,8 @@ class IndeedScraper {
       if (jobCards.length === 0 && await this.checkCaptcha()) {
         if (this.options.captchaHandling) {
           await this.handleCaptcha();
-          // The page might have refreshed or resolved automatically. Let's let the loop retry.
-          continue;
+          // The page was manually solved, re-extract the jobs
+          jobCards = await this.extractJobsFromPage();
         } else {
           this.log('CAPTCHA hit but handling disabled. Stopping keyword.', 'warn');
           break;
