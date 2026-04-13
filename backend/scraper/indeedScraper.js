@@ -142,6 +142,33 @@ class IndeedScraper {
     }
   }
 
+  async autoSolveCloudflare() {
+    this.log('🤖 Attempting to auto-click Cloudflare Turnstile...', 'info');
+    try {
+      const frame = this.page.frameLocator('iframe[src*="cloudflare"], iframe[src*="challenges"]').first();
+      // Wait for challenge frame to appear
+      await frame.locator('body').waitFor({ state: 'visible', timeout: 5000 });
+      
+      // Move mouse and hover slightly
+      await frame.locator('body').hover();
+      await sleep(1000);
+      
+      // Attempt to click the checkbox specifically, or fallback to the general body area
+      try {
+        await frame.locator('input[type="checkbox"], .mark, .cb-c').first().click({ timeout: 2000, delay: 150 });
+      } catch (e) {
+        await frame.locator('body').click({ delay: 150, position: { x: 30, y: 30 } });
+      }
+      
+      this.log('Click simulated! Waiting 12 seconds for page to transition...', 'info');
+      await sleep(12000);
+      return true;
+    } catch (e) {
+      this.log('Auto-solve click failed or challenge not clickable.', 'warn');
+      return false;
+    }
+  }
+
   async humanScroll(page) {
     // Simulate human-like scrolling
     await page.evaluate(async () => {
@@ -200,7 +227,10 @@ class IndeedScraper {
 
       // CAPTCHA check
       if (await this.checkCaptcha()) {
-        if (this.options.captchaHandling) {
+        const autoSolved = await this.autoSolveCloudflare();
+        if (autoSolved && !(await this.checkCaptcha())) {
+          this.log('Cloudflare auto-bypassed successfully!', 'info');
+        } else if (this.options.captchaHandling) {
           await this.handleCaptcha();
           this.log('CAPTCHA resolved, proceeding with current page...', 'info');
           // Let it fall through instead of continue
@@ -218,14 +248,17 @@ class IndeedScraper {
 
       // Double check for late-loading captchas (like Cloudflare turnstile)
       if (jobCards.length === 0 && await this.checkCaptcha()) {
-        if (this.options.captchaHandling) {
-          await this.handleCaptcha();
-          // The page was manually solved, re-extract the jobs
-          jobCards = await this.extractJobsFromPage();
-        } else {
-          this.log('CAPTCHA hit but handling disabled. Stopping keyword.', 'warn');
-          break;
+        const autoSolved = await this.autoSolveCloudflare();
+        if (!autoSolved || (await this.checkCaptcha())) {
+          if (this.options.captchaHandling) {
+            await this.handleCaptcha();
+          } else {
+            this.log('CAPTCHA hit but handling disabled. Stopping keyword.', 'warn');
+            break;
+          }
         }
+        // The page was manually or auto solved, re-extract the jobs
+        jobCards = await this.extractJobsFromPage();
       }
 
       if (jobCards.length === 0) {
