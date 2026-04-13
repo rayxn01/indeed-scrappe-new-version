@@ -102,6 +102,16 @@ router.post('/scrape', async (req, res) => {
   })();
 });
 
+// ─── POST /scrape/stop ────────────────────────────────────────────────────────
+router.post('/scrape/stop', (req, res) => {
+  if (!activeScraper || activeScraper.status === 'idle' || activeScraper.status === 'done' || activeScraper.status === 'stopped') {
+    return res.status(400).json({ error: 'No active scraping session to stop.' });
+  }
+
+  activeScraper.stop();
+  res.json({ message: 'Stop signal sent to scraper.' });
+});
+
 // ─── GET /status ──────────────────────────────────────────────────────────────
 router.get('/status', (req, res) => {
   if (!activeScraper) {

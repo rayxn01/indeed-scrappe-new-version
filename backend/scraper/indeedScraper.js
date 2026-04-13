@@ -105,8 +105,13 @@ class IndeedScraper {
       url.includes('captcha') ||
       title.toLowerCase().includes('just a moment') ||
       title.toLowerCase().includes('robot') ||
+      title.toLowerCase().includes('verify you are human') ||
+      title.toLowerCase().includes('attention required') ||
+      title.toLowerCase().includes('security') ||
       (await this.page.$('iframe[src*="recaptcha"]')) !== null ||
-      (await this.page.$('#challenge-form')) !== null;
+      (await this.page.$('#challenge-form')) !== null ||
+      (await this.page.$('.cf-browser-verification')) !== null ||
+      (await this.page.$('#turnstile-wrapper')) !== null;
 
     return isCaptcha;
   }
@@ -117,7 +122,7 @@ class IndeedScraper {
     this.captchaResolvePending = true;
 
     // Wait until frontend calls resolveCaptcha()
-    while (this.captchaResolvePending) {
+    while (this.captchaResolvePending && this.status !== 'stopped') {
       await sleep(2000);
     }
 
@@ -127,6 +132,14 @@ class IndeedScraper {
 
   resolveCaptcha() {
     this.captchaResolvePending = false;
+  }
+
+  stop() {
+    this.log('🛑 Stop command received. Halting scraper...', 'warn');
+    this.status = 'stopped';
+    if (this.captchaResolvePending) {
+      this.captchaResolvePending = false;
+    }
   }
 
   async humanScroll(page) {
@@ -158,6 +171,8 @@ class IndeedScraper {
       this.jobs.length < this.options.maxJobs &&
       collectedForKeyword < 50 // max 50 per keyword
     ) {
+      if (this.status === 'stopped' || this.status === 'error') break;
+
       const url = `https://www.indeed.com/jobs?q=${query}&l=${location}&start=${start}&fromage=30`;
       this.log(`Navigating: ${url}`);
 
@@ -195,7 +210,19 @@ class IndeedScraper {
       await this.humanScroll(this.page);
 
       // Extract job cards
-      const jobCards = await this.extractJobsFromPage();
+      let jobCards = await this.extractJobsFromPage();
+
+      // Double check for late-loading captchas (like Cloudflare turnstile)
+      if (jobCards.length === 0 && await this.checkCaptcha()) {
+        if (this.options.captchaHandling) {
+          await this.handleCaptcha();
+          // The page might have refreshed or resolved automatically. Let's let the loop retry.
+          continue;
+        } else {
+          this.log('CAPTCHA hit but handling disabled. Stopping keyword.', 'warn');
+          break;
+        }
+      }
 
       if (jobCards.length === 0) {
         this.log(`No more jobs found for keyword: "${keyword}"`);
@@ -282,7 +309,7 @@ class IndeedScraper {
       await this.launch();
 
       for (const keyword of keywords) {
-        if (this.status === 'error') break;
+        if (this.status === 'error' || this.status === 'stopped') break;
         this.log(`🔍 Scraping keyword: "${keyword}"`);
         await this.scrapeKeyword(keyword);
         this.log(`Collected so far: ${this.jobs.length} jobs`);

@@ -258,24 +258,41 @@ export default function SearchPanel({ onScrapeStart, scraperStatus }) {
         </div>
       </div>
 
-      {/* Start Button */}
-      <button
-        onClick={handleStart}
-        disabled={isRunning || selectedKeywords.length === 0}
-        className={`w-full py-3.5 rounded-xl font-semibold text-sm transition-all duration-200 ${
-          isRunning
-            ? 'bg-[var(--surface-2)] text-[var(--text-muted)] cursor-not-allowed'
-            : 'bg-[var(--accent)] text-white hover:opacity-90 glow-accent'
-        }`}
-      >
-        {isRunning ? (
-          <span className="flex items-center justify-center gap-2">
-            <Spinner /> {scraperStatus === 'captcha' ? 'Waiting for CAPTCHA...' : 'Scraping...'}
-          </span>
-        ) : (
-          '⚡ Start Scraping'
+      {/* Action Buttons */}
+      <div className="flex gap-3">
+        <button
+          onClick={handleStart}
+          disabled={isRunning || selectedKeywords.length === 0}
+          className={`flex-1 py-3.5 rounded-xl font-semibold text-sm transition-all duration-200 ${
+            isRunning
+              ? 'bg-[var(--surface-2)] text-[var(--text-muted)] cursor-not-allowed'
+              : 'bg-[var(--accent)] text-white hover:opacity-90 glow-accent'
+          }`}
+        >
+          {isRunning ? (
+            <span className="flex items-center justify-center gap-2">
+              <Spinner /> {scraperStatus === 'captcha' ? 'Waiting for CAPTCHA...' : 'Scraping...'}
+            </span>
+          ) : (
+            '⚡ Start Scraping'
+          )}
+        </button>
+
+        {isRunning && (
+          <button
+            onClick={async () => {
+              try {
+                await api.post('/scrape/stop')
+              } catch (err) {
+                alert('Failed to stop scraper.')
+              }
+            }}
+            className="px-6 py-3.5 rounded-xl font-semibold text-sm bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20 transition-all duration-200"
+          >
+            🛑 Stop
+          </button>
         )}
-      </button>
+      </div>
     </div>
   )
 }
